@@ -2,17 +2,19 @@
 
 # MyExpense — แอปบันทึกรายจ่ายส่วนตัว
 
-แอปบันทึกรายจ่ายส่วนตัว ใช้คนเดียว **ไม่มีระบบ login** และไม่ต้องมี
+แอปบันทึก**รายรับรายจ่าย**ส่วนตัว **มีระบบสมาชิกหลายคน** แต่ละคนเห็นแต่ข้อมูลของตัวเอง
 เป็นโปรเจกต์ของคอร์ส 9Expert (Build Business App with Claude Code)
-โฟลเดอร์นี้คือ checkpoint **m04-finish** กำลังทำ Module 5 คือย้ายข้อมูลขึ้น Supabase
+เริ่มจาก checkpoint **m04-finish** ตอนนี้เลย Module 5 มาแล้ว
 
 ## สถานะปัจจุบัน
 
-ทำได้แล้ว: เพิ่ม/แก้/ลบรายการ, ตรวจข้อมูลก่อนบันทึกพร้อมข้อความเตือนภาษาไทย,
-กรองตามเดือนและหมวด, ยอดรวมตามตัวกรอง, สรุปยอดตามหมวดพร้อมแถบสัดส่วน
+ทำได้แล้ว: สมัครสมาชิก/เข้าสู่ระบบ/ออกจากระบบ, หน้าทักทายพร้อมสรุปรายรับ-รายจ่าย-คงเหลือ,
+เพิ่ม/แก้/ลบรายการทั้งรายรับและรายจ่าย, ข้อมูลอยู่บน Supabase ไม่หายเมื่อ refresh,
+ตรวจข้อมูลก่อนบันทึกพร้อมข้อความเตือนภาษาไทย, กรองตามเดือน/ประเภท/หมวด,
+สรุปรายจ่ายตามหมวดพร้อมแถบสัดส่วน
 
-**ยังทำไม่ได้:** ข้อมูลหายเมื่อ refresh — ทุกอย่างเก็บใน `useState` ของ `src/app/page.tsx`
-ยังไม่มีแพ็กเกจ Supabase ใน `package.json` และยังไม่มีไฟล์เชื่อมต่อฐานข้อมูล
+**การบันทึกเป็นแบบแสดงผลทันที** (optimistic) — รายการขึ้นหน้าจอก่อน
+แล้วส่งไป Supabase เบื้องหลัง ถ้าล้มเหลวจะย้อนหน้าจอกลับพร้อมบอกเหตุผลภาษาไทย
 
 ## คำสั่ง
 
@@ -53,7 +55,15 @@ Next.js เวอร์ชันนี้ใหม่กว่าข้อมู
 มี 6 หมวด: อาหาร, เดินทาง, ช้อปปิ้ง, ค่าบ้าน, สุขภาพ, อื่น ๆ
 เพิ่มหรือแก้หมวดต้องแก้ที่ไฟล์นี้ที่เดียว และต้องเพิ่มสีใน `CATEGORY_COLOR` ด้วย
 
-### 4. กฎตรวจข้อมูลต้องตรงกับฐานข้อมูล
+### 4. ห้ามทำให้ข้อมูลข้าม user เด็ดขาด
+
+ตาราง `expenses` และ `profiles` เปิด RLS ไว้ กติกาคือ `user_id = auth.uid()`
+แอปจึงเห็นแต่ข้อมูลของคนที่ล็อกอินอยู่ **ห้ามส่ง `user_id` ไปเองตอน insert**
+ฐานข้อมูลใส่ให้อัตโนมัติจาก `default auth.uid()` ถ้าส่งไปเองแล้วไม่ตรงกับตัวเอง RLS จะปฏิเสธ
+
+ห้ามใช้ service_role key ในแอปนี้ทุกกรณี เพราะมันข้าม RLS ได้หมด
+
+### 5. กฎตรวจข้อมูลต้องตรงกับฐานข้อมูล
 
 `src/lib/validate.ts` คุมกฎฝั่งหน้าเว็บ: เงิน > 0 และ ≤ 500,000 / วันที่ไม่เป็นอนาคต / ต้องเลือกหมวด
 ถ้าแก้กฎตรงนี้ ต้องแก้ `check` constraint ใน `supabase/myexpense-seed.sql` ให้ตรงกันด้วย
@@ -61,35 +71,62 @@ Next.js เวอร์ชันนี้ใหม่กว่าข้อมู
 ## โครงไฟล์
 
 ```
-src/app/page.tsx          Client Component ถือ state ทั้งหมดของแอป (แหล่งข้อมูลปัจจุบัน)
+src/app/page.tsx          Client Component ถือ state ทั้งหมด + ประตูเช็คว่าล็อกอินหรือยัง
 src/app/layout.tsx        ฟอนต์ไทย + metadata
 src/app/globals.css       design token ของ 9Expert CI
+src/components/AuthForm.tsx    หน้าเข้าสู่ระบบ / สมัครสมาชิก
+src/components/Greeting.tsx    หน้าทักทาย + การ์ดสรุปรายรับ/รายจ่าย/คงเหลือ
 src/components/           ExpenseForm, ExpenseTable, CategorySummary, Filters
-src/lib/types.ts          type Expense
-src/lib/categories.ts     CATEGORIES, CATEGORY_COLOR, formatBaht(), today()
+src/lib/supabase.ts       จุดเชื่อมต่อจุดเดียว ทั้ง auth และตาราง
+src/lib/types.ts          type Expense, Kind, Profile
+src/lib/categories.ts     EXPENSE_CATEGORIES, INCOME_CATEGORIES, categoriesFor(), formatBaht()
 src/lib/validate.ts       กฎตรวจข้อมูล
-supabase/                 myexpense-seed.sql — SQL สร้างตาราง + ข้อมูลตัวอย่าง
+supabase/myexpense-seed.sql        SQL ตั้งต้น ลบตารางแล้วสร้างใหม่ ห้ามรันถ้ามีข้อมูลแล้ว
+supabase/02-add-auth-and-income.sql SQL เพิ่มสมาชิก+รายรับ+RLS รันซ้ำได้ ไม่ลบข้อมูล
 ```
 
 ## ฐานข้อมูล Supabase
 
-Supabase project สร้างแล้ว (PostgreSQL) ตาราง `expenses` ตารางเดียว 6 คอลัมน์
-schema อยู่ใน `supabase/myexpense-seed.sql` รันซ้ำได้ ยังไม่เปิด RLS ตามที่ตั้งใจในขั้นนี้
+project `behuxkntjccexzdivomf` (PostgreSQL 17) **เปิด RLS แล้วทั้งสองตาราง**
+
+### ตาราง expenses
 
 | คอลัมน์ | ชนิด | หมายเหตุ |
 |---|---|---|
 | `id` | uuid | primary key, `gen_random_uuid()` |
 | `expense_date` | date | not null |
 | `category` | text | not null |
-| `amount` | numeric(12,2) | `check (amount > 0)` |
+| `amount` | numeric(12,2) | `check (amount > 0)` ทั้งรายรับและรายจ่ายเก็บเป็นเลขบวก |
 | `note` | text | ว่างได้ |
+| `kind` | text | `expense` หรือ `income` ค่าเริ่มต้น `expense` |
+| `user_id` | uuid | เจ้าของ อ้าง `auth.users` ค่าเริ่มต้น `auth.uid()` |
 | `created_at` | timestamptz | `now()` |
 
-ชื่อคอลัมน์ตั้งเป็น snake_case ให้ตรงกับ type `Expense` อยู่แล้ว ไม่ต้อง map ชื่อ
+### ตาราง profiles
 
-**จุดที่ต้องระวังตอนเชื่อมต่อ:** `note` ในฐานข้อมูลเป็น null ได้ แต่ `Expense.note`
-ใน `types.ts` เป็น `string` ที่รับ null ไม่ได้ ต้องเลือกทางใดทางหนึ่ง —
-แปลง null เป็น `""` ตอนอ่านข้อมูล หรือแก้ type เป็น `string | null`
+| คอลัมน์ | ชนิด | หมายเหตุ |
+|---|---|---|
+| `id` | uuid | primary key อ้าง `auth.users` |
+| `username` | text | not null unique ยาว 3-30 ตัวอักษร |
+| `email` | text | อีเมลที่ใช้ล็อกอิน |
+| `created_at` | timestamptz | `now()` |
+
+**ไม่มีตารางเก็บรหัสผ่าน** Supabase Auth เก็บแบบเข้ารหัสไว้ใน `auth.users` ให้แล้ว
+
+### trigger ที่ทำงานตอนสมัครสมาชิก
+
+- `on_auth_user_created_profile` → สร้างแถวใน `profiles` จาก `raw_user_meta_data->>'username'`
+- `on_auth_user_created_claim_expenses` → ยกรายการที่ `user_id is null` ให้ผู้ใช้**คนแรก**เท่านั้น
+
+### ฟังก์ชันที่แอปเรียก
+
+- `username_taken(text)` → เช็คชื่อผู้ใช้ซ้ำก่อนสมัคร เรียกได้ตอนยังไม่ล็อกอิน
+
+**จุดที่ต้องระวัง:**
+- `amount` เป็น `numeric` PostgreSQL อาจส่งกลับเป็น string ต้อง `Number()` ก่อนใช้
+- `note` เป็น null ได้ในฐานข้อมูล แต่ `Expense.note` เป็น `string` — แปลง null เป็น `""` ตอนอ่าน
+- Supabase ตั้งให้ **ต้องยืนยันอีเมลก่อนเข้าใช้งาน** สมัครแล้วยังไม่ได้ session ทันที
+  ถ้าอยากให้สมัครแล้วเข้าได้เลย ปิด Confirm email ใน Authentication > Sign In / Providers
 
 ## Deploy
 

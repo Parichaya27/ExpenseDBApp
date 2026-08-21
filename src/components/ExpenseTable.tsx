@@ -1,6 +1,6 @@
 "use client";
 
-import { CATEGORY_COLOR, formatBaht } from "@/lib/categories";
+import { CATEGORY_COLOR, KIND_LABEL, formatBaht } from "@/lib/categories";
 import type { Expense } from "@/lib/types";
 
 type Props = {
@@ -24,6 +24,7 @@ export default function ExpenseTable({ expenses, onEdit, onDelete }: Props) {
         <thead className="bg-mist text-left text-ink">
           <tr>
             <th className="px-4 py-3 font-medium">วันที่</th>
+            <th className="px-4 py-3 font-medium">ประเภท</th>
             <th className="px-4 py-3 font-medium">หมวด</th>
             <th className="px-4 py-3 font-medium">บันทึกช่วยจำ</th>
             <th className="px-4 py-3 text-right font-medium">จำนวนเงิน</th>
@@ -35,12 +36,21 @@ export default function ExpenseTable({ expenses, onEdit, onDelete }: Props) {
             <tr key={e.id} className="hover:bg-ice">
               <td className="whitespace-nowrap px-4 py-3 text-ink-strong">{e.expense_date}</td>
               <td className="px-4 py-3">
+                <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${
+                  e.kind === "income" ? "bg-zest text-zest-ink" : "bg-tint text-brand-deep"
+                }`}>
+                  {KIND_LABEL[e.kind]}
+                </span>
+              </td>
+              <td className="px-4 py-3">
                 <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${CATEGORY_COLOR[e.category] ?? "bg-mist text-ink-strong"}`}>
                   {e.category}
                 </span>
               </td>
               <td className="px-4 py-3 text-ink">{e.note || "-"}</td>
-              <td className="whitespace-nowrap px-4 py-3 text-right font-medium text-navy">{formatBaht(e.amount)}</td>
+              <td className={`whitespace-nowrap px-4 py-3 text-right font-medium ${e.kind === "income" ? "text-zest-ink" : "text-navy"}`}>
+                {e.kind === "income" ? "+" : "-"} {formatBaht(e.amount)}
+              </td>
               <td className="whitespace-nowrap px-4 py-3 text-right">
                 <button onClick={() => onEdit(e)} className="text-sm font-medium text-brand hover:underline">แก้ไข</button>
                 <button onClick={() => onDelete(e.id)} className="ml-3 text-sm font-medium text-navy hover:underline">ลบ</button>

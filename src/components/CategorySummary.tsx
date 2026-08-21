@@ -19,7 +19,7 @@ export default function CategorySummary({ expenses }: { expenses: Expense[] }) {
 
   return (
     <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-line">
-      <h2 className="mb-4 text-lg font-semibold text-navy">สรุปยอดตามหมวด</h2>
+      <h2 className="mb-4 text-lg font-semibold text-navy">สรุปรายจ่ายตามหมวด</h2>
       <div className="space-y-3">
         {byCategory.map(([cat, v]) => {
           const pct = total > 0 ? Math.round((v.sum / total) * 100) : 0;

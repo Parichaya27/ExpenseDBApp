@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CATEGORIES, today } from "@/lib/categories";
+import { categoriesFor, today } from "@/lib/categories";
 import { validate, hasError, type Errors } from "@/lib/validate";
-import type { Expense } from "@/lib/types";
+import type { Expense, Kind } from "@/lib/types";
 
 type Props = {
   onSave: (data: Omit<Expense, "id">, id?: string) => void;
@@ -12,8 +12,9 @@ type Props = {
 };
 
 export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
+  const [kind, setKind] = useState<Kind>("expense");
   const [expenseDate, setExpenseDate] = useState(today());
-  const [category, setCategory] = useState<string>(CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(categoriesFor("expense")[0]);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -21,6 +22,7 @@ export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
 
   useEffect(() => {
     if (editing) {
+      setKind(editing.kind);
       setExpenseDate(editing.expense_date);
       setCategory(editing.category);
       setAmount(String(editing.amount));
@@ -30,9 +32,16 @@ export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
     }
   }, [editing]);
 
+  // สลับรายรับ/รายจ่าย ต้องเปลี่ยนหมวดให้เป็นชุดของประเภทนั้นด้วย
+  function changeKind(next: Kind) {
+    setKind(next);
+    setCategory(categoriesFor(next)[0]);
+  }
+
   function reset() {
+    setKind("expense");
     setExpenseDate(today());
-    setCategory(CATEGORIES[0]);
+    setCategory(categoriesFor("expense")[0]);
     setAmount("");
     setNote("");
     setErrors({});
@@ -47,7 +56,10 @@ export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
     setTouched(true);
     if (hasError(found)) return;
 
-    onSave({ expense_date: expenseDate, category, amount: Number(amount), note }, editing?.id);
+    onSave(
+      { expense_date: expenseDate, category, amount: Number(amount), note, kind },
+      editing?.id
+    );
     reset();
   }
 
@@ -59,11 +71,26 @@ export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
       touched && errors[key] ? "border-navy bg-mist" : "border-line-strong"
     }`;
 
+  const kindBtn = (target: Kind, label: string) =>
+    `flex-1 rounded-md px-4 py-2 text-sm font-medium ${
+      kind === target ? "bg-white text-navy shadow-sm" : "text-ink hover:text-navy"
+    }`;
+
   return (
     <form onSubmit={handleSubmit} className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-line">
       <h2 className="mb-4 text-lg font-semibold text-navy">
-        {editing ? "แก้ไขรายจ่าย" : "บันทึกรายจ่ายใหม่"}
+        {editing ? "แก้ไขรายการ" : "บันทึกรายการใหม่"}
       </h2>
+
+      {/* เลือกว่าจะบันทึกรายจ่ายหรือรายรับ */}
+      <div className="mb-4 flex max-w-xs gap-1 rounded-lg bg-mist p-1">
+        <button type="button" onClick={() => changeKind("expense")} className={kindBtn("expense", "รายจ่าย")}>
+          รายจ่าย
+        </button>
+        <button type="button" onClick={() => changeKind("income")} className={kindBtn("income", "รายรับ")}>
+          รายรับ
+        </button>
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block">
@@ -75,7 +102,7 @@ export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-ink-strong">หมวด</span>
           <select value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls("category")}>
-            {CATEGORIES.map((c) => (<option key={c} value={c}>{c}</option>))}
+            {categoriesFor(kind).map((c) => (<option key={c} value={c}>{c}</option>))}
           </select>
           {err("category")}
         </label>
@@ -94,7 +121,7 @@ export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
 
       <div className="mt-5 flex gap-3">
         <button type="submit" className="rounded-lg bg-brand px-5 py-2.5 font-medium text-white hover:bg-brand-deep">
-          {editing ? "บันทึกการแก้ไข" : "บันทึกรายจ่าย"}
+          {editing ? "บันทึกการแก้ไข" : kind === "income" ? "บันทึกรายรับ" : "บันทึกรายจ่าย"}
         </button>
         {editing && (
           <button type="button" onClick={() => { reset(); onCancelEdit?.(); }} className="rounded-lg px-5 py-2.5 font-medium text-ink ring-1 ring-line-strong hover:bg-ice">

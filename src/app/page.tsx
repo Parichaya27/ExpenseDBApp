@@ -1,15 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import AuthForm from "@/components/AuthForm";
+import Greeting from "@/components/Greeting";
 import ExpenseForm from "@/components/ExpenseForm";
 import ExpenseTable from "@/components/ExpenseTable";
 import CategorySummary from "@/components/CategorySummary";
 import Filters from "@/components/Filters";
-import { formatBaht } from "@/lib/categories";
-import type { Expense } from "@/lib/types";
+import type { Expense, Kind, Profile } from "@/lib/types";
 import {
   isSupabaseReady,
   missingEnvVars,
+  getSession,
+  onAuthChange,
+  signOut,
+  fetchProfile,
   fetchExpenses,
   insertExpense,
   updateExpense,
@@ -17,19 +23,50 @@ import {
 } from "@/lib/supabase";
 
 export default function Home() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [checkingSession, setCheckingSession] = useState(isSupabaseReady);
+  const [profile, setProfile] = useState<Profile | null>(null);
+
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [editing, setEditing] = useState<Expense | null>(null);
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [category, setCategory] = useState("");
-  const [loading, setLoading] = useState(isSupabaseReady);
+  const [kind, setKind] = useState<Kind | "">("");
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // โหลดรายการทั้งหมดจาก Supabase ตอนเปิดหน้าเว็บ
+  // เฝ้าดูสถานะล็อกอิน ล็อกอินหรือออกจากระบบแล้วหน้าจอเปลี่ยนตามเอง
+  useEffect(() => {
+    if (!isSupabaseReady) return;
+    const alive = true;
+
+    getSession()
+      .then((s) => { if (alive) setSession(s); })
+      .catch(() => {})
+      .finally(() => { if (alive) setCheckingSession(false); });
+
+    return onAuthChange((s) => {
+      if (!alive) return;
+      setSession(s);
+      setCheckingSession(false);
+      if (!s) {
+        // ออกจากระบบแล้ว ล้างข้อมูลบนหน้าจอทิ้งทั้งหมด
+        setExpenses([]);
+        setProfile(null);
+        setEditing(null);
+        setError("");
+      }
+    });
+  }, []);
+
+  // โหลดโปรไฟล์และรายการของผู้ใช้ที่ล็อกอิน
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      setExpenses(await fetchExpenses());
+      const [p, list] = await Promise.all([fetchProfile(), fetchExpenses()]);
+      setProfile(p);
+      setExpenses(list);
     } catch (e) {
       setError(e instanceof Error ? e.message : "โหลดข้อมูลไม่สำเร็จ");
     } finally {
@@ -37,17 +74,24 @@ export default function Home() {
     }
   }, []);
 
-  // โหลดครั้งแรกตอนเปิดหน้าเว็บ ไม่เรียก load() ตรง ๆ เพื่อไม่ให้ setState
-  // ทำงานทันทีใน effect ซึ่งทำให้ render ซ้ำซ้อน
   useEffect(() => {
-    if (!isSupabaseReady) return;
+    if (!session) return;
     let alive = true;
-    fetchExpenses()
-      .then((data) => { if (alive) setExpenses(data); })
+    // ไม่เรียก setLoading ตรงนี้ทันที เพื่อไม่ให้ setState ทำงานใน effect
+    // แล้วเกิด render ซ้ำซ้อน ใช้ค่าจาก .finally เป็นตัวปิดสถานะโหลดแทน
+    Promise.resolve()
+      .then(() => { if (alive) setLoading(true); })
+      .then(() => Promise.all([fetchProfile(), fetchExpenses()]))
+      .then((res) => {
+        if (!alive || !res) return;
+        const [p, list] = res;
+        setProfile(p);
+        setExpenses(list);
+      })
       .catch((e) => { if (alive) setError(e instanceof Error ? e.message : "โหลดข้อมูลไม่สำเร็จ"); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, []);
+  }, [session]);
 
   // บันทึกรายการใหม่ หรือบันทึกการแก้ไขรายการเดิม
   // แสดงผลบนหน้าจอทันทีก่อน แล้วค่อยส่งไป Supabase เบื้องหลัง
@@ -56,14 +100,12 @@ export default function Home() {
     setError("");
 
     if (id) {
-      // แก้ไขรายการเดิม เก็บข้อมูลก่อนแก้ไว้เผื่อต้องย้อนกลับ
       const before = expenses.find((e) => e.id === id);
       setExpenses((prev) => sortExpenses(prev.map((e) => (e.id === id ? { ...data, id } : e))));
       setEditing(null);
 
       try {
         const updated = await updateExpense(id, data);
-        // เอาข้อมูลที่ฐานข้อมูลตอบกลับมาทับ ให้ตรงกับของจริง
         setExpenses((prev) => sortExpenses(prev.map((e) => (e.id === id ? updated : e))));
       } catch (err) {
         if (before) {
@@ -74,8 +116,6 @@ export default function Home() {
       return;
     }
 
-    // รายการใหม่ ใส่ id ชั่วคราวไว้ก่อน เพื่อแสดงบนหน้าจอได้ทันที
-    // แล้วสลับเป็น id จริงจากฐานข้อมูลเมื่อบันทึกสำเร็จ
     const tempId = `temp-${crypto.randomUUID()}`;
     setExpenses((prev) => sortExpenses([{ ...data, id: tempId }, ...prev]));
 
@@ -84,11 +124,10 @@ export default function Home() {
       setExpenses((prev) => sortExpenses(prev.map((e) => (e.id === tempId ? created : e))));
     } catch (err) {
       setExpenses((prev) => prev.filter((e) => e.id !== tempId));
-      setError(`บันทึกรายจ่ายไม่สำเร็จ นำรายการออกจากหน้าจอแล้ว เหตุผล: ${reason(err)}`);
+      setError(`บันทึกรายการไม่สำเร็จ นำรายการออกจากหน้าจอแล้ว เหตุผล: ${reason(err)}`);
     }
   }
 
-  // ลบแถวในฐานข้อมูลจริง
   async function remove(id: string) {
     setError("");
     try {
@@ -100,32 +139,44 @@ export default function Home() {
     }
   }
 
+  async function handleSignOut() {
+    try {
+      await signOut();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "ออกจากระบบไม่สำเร็จ");
+    }
+  }
+
   const filtered = useMemo(
     () =>
       expenses.filter(
         (e) =>
           (!month || e.expense_date.startsWith(month)) &&
-          (!category || e.category === category)
+          (!category || e.category === category) &&
+          (!kind || e.kind === kind)
       ),
-    [expenses, month, category]
+    [expenses, month, category, kind]
   );
 
-  const total = filtered.reduce((s, e) => s + e.amount, 0);
+  // การ์ดสรุปตามหมวด ดูเฉพาะรายจ่าย เพราะสัดส่วนจะไม่สื่อถ้าปนรายรับ
+  const expenseOnly = useMemo(() => filtered.filter((e) => e.kind === "expense"), [filtered]);
 
-  // ยังไม่ได้ตั้งค่า Environment Variable แสดงวิธีตั้งค่าแทนที่จะให้หน้าเว็บพัง
+  // ---------------------------------------------------------------
+  // ยังไม่ได้ตั้งค่า Environment Variable
+  // ---------------------------------------------------------------
   if (!isSupabaseReady) {
     return (
       <main className="mx-auto max-w-3xl px-6 py-10">
         <header className="mb-8">
           <h1 className="text-3xl font-bold text-navy">MyExpense</h1>
-          <p className="mt-1 text-ink">บันทึกรายจ่ายส่วนตัว</p>
+          <p className="mt-1 text-ink">บันทึกรายรับรายจ่ายส่วนตัว</p>
         </header>
 
         <div className="rounded-xl bg-white p-8 shadow-sm ring-1 ring-line">
           <h2 className="text-lg font-semibold text-navy">ยังใช้งานไม่ได้ ต้องตั้งค่าการเชื่อมต่อก่อน</h2>
           <p className="mt-2 text-ink">
             แอปนี้เก็บข้อมูลไว้บน Supabase แต่ยังหาค่าเชื่อมต่อไม่เจอ
-            จึงยังอ่านและบันทึกรายจ่ายไม่ได้
+            จึงยังอ่านและบันทึกรายการไม่ได้
           </p>
 
           <p className="mt-5 text-sm font-medium text-ink-strong">ตัวแปรที่ยังไม่ได้ตั้งค่า</p>
@@ -150,12 +201,28 @@ export default function Home() {
     );
   }
 
+  // ---------------------------------------------------------------
+  // กำลังเช็คว่าล็อกอินอยู่หรือยัง
+  // ---------------------------------------------------------------
+  if (checkingSession) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-6">
+        <p className="text-steel">กำลังโหลดข้อมูล...</p>
+      </main>
+    );
+  }
+
+  // ---------------------------------------------------------------
+  // ยังไม่ล็อกอิน แสดงหน้าเข้าสู่ระบบ / สมัครสมาชิก
+  // ---------------------------------------------------------------
+  if (!session) return <AuthForm />;
+
+  // ---------------------------------------------------------------
+  // ล็อกอินแล้ว ทักทายผู้ใช้และแสดงสรุปของคนนั้น
+  // ---------------------------------------------------------------
   return (
     <main className="mx-auto max-w-5xl px-6 py-10">
-      <header className="mb-8">
-        <h1 className="text-3xl font-bold text-navy">MyExpense</h1>
-        <p className="mt-1 text-ink">บันทึกรายจ่ายส่วนตัว</p>
-      </header>
+      <Greeting profile={profile} expenses={filtered} onSignOut={handleSignOut} />
 
       {error && (
         <div className="mb-6 rounded-xl bg-white p-4 shadow-sm ring-1 ring-line-strong">
@@ -170,15 +237,16 @@ export default function Home() {
         </div>
       )}
 
-      <div className="mb-6 rounded-xl bg-brand p-6 text-white shadow-sm">
-        <p className="text-sm text-tint">ยอดรวมตามเงื่อนไขที่เลือก</p>
-        <p className="mt-1 text-4xl font-bold">{formatBaht(total)}</p>
-        <p className="mt-1 text-sm text-tint">{filtered.length} รายการ จากทั้งหมด {expenses.length} รายการ</p>
-      </div>
-
       <div className="space-y-6">
         <ExpenseForm onSave={save} editing={editing} onCancelEdit={() => setEditing(null)} />
-        <Filters month={month} category={category} onMonthChange={setMonth} onCategoryChange={setCategory} />
+        <Filters
+          month={month}
+          category={category}
+          kind={kind}
+          onMonthChange={setMonth}
+          onCategoryChange={setCategory}
+          onKindChange={setKind}
+        />
 
         {loading ? (
           <div className="rounded-xl bg-white p-10 text-center text-steel shadow-sm ring-1 ring-line">
@@ -189,7 +257,7 @@ export default function Home() {
             <div className="lg:col-span-2">
               <ExpenseTable expenses={filtered} onEdit={setEditing} onDelete={remove} />
             </div>
-            <CategorySummary expenses={filtered} />
+            <CategorySummary expenses={expenseOnly} />
           </div>
         )}
       </div>
