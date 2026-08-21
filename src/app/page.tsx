@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import AuthForm from "@/components/AuthForm";
 import Greeting from "@/components/Greeting";
+import ProfileEditor from "@/components/ProfileEditor";
 import ExpenseForm from "@/components/ExpenseForm";
 import ExpenseTable from "@/components/ExpenseTable";
 import CategorySummary from "@/components/CategorySummary";
@@ -26,6 +27,7 @@ export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
   const [checkingSession, setCheckingSession] = useState(isSupabaseReady);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [view, setView] = useState<"dashboard" | "profile">("dashboard");
 
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [editing, setEditing] = useState<Expense | null>(null);
@@ -55,6 +57,7 @@ export default function Home() {
         setProfile(null);
         setEditing(null);
         setError("");
+        setView("dashboard");
       }
     });
   }, []);
@@ -218,11 +221,29 @@ export default function Home() {
   if (!session) return <AuthForm />;
 
   // ---------------------------------------------------------------
+  // หน้าแก้โปรไฟล์
+  // ---------------------------------------------------------------
+  if (view === "profile") {
+    return (
+      <ProfileEditor
+        profile={profile}
+        onSaved={setProfile}
+        onBack={() => setView("dashboard")}
+      />
+    );
+  }
+
+  // ---------------------------------------------------------------
   // ล็อกอินแล้ว ทักทายผู้ใช้และแสดงสรุปของคนนั้น
   // ---------------------------------------------------------------
   return (
     <main className="mx-auto max-w-5xl px-6 py-10">
-      <Greeting profile={profile} expenses={filtered} onSignOut={handleSignOut} />
+      <Greeting
+        profile={profile}
+        expenses={filtered}
+        onSignOut={handleSignOut}
+        onEditProfile={() => setView("profile")}
+      />
 
       {error && (
         <div className="mb-6 rounded-xl bg-white p-4 shadow-sm ring-1 ring-line-strong">
@@ -238,7 +259,12 @@ export default function Home() {
       )}
 
       <div className="space-y-6">
-        <ExpenseForm onSave={save} editing={editing} onCancelEdit={() => setEditing(null)} />
+        <ExpenseForm
+          key={editing?.id ?? "new"}
+          onSave={save}
+          editing={editing}
+          onCancelEdit={() => setEditing(null)}
+        />
         <Filters
           month={month}
           category={category}

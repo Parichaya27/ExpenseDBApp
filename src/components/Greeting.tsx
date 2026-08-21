@@ -7,10 +7,11 @@ type Props = {
   profile: Profile | null;
   expenses: Expense[];
   onSignOut: () => void;
+  onEditProfile: () => void;
 };
 
 // หน้าทักทายผู้ใช้ พร้อมสรุปรายรับรายจ่ายของคนนั้น
-export default function Greeting({ profile, expenses, onSignOut }: Props) {
+export default function Greeting({ profile, expenses, onSignOut, onEditProfile }: Props) {
   const income = expenses.filter((e) => e.kind === "income").reduce((s, e) => s + e.amount, 0);
   const expense = expenses.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amount, 0);
   const balance = income - expense;
@@ -30,12 +31,20 @@ export default function Greeting({ profile, expenses, onSignOut }: Props) {
             {profile?.email ? <span className="text-steel"> · {profile.email}</span> : null}
           </p>
         </div>
-        <button
-          onClick={onSignOut}
-          className="rounded-lg px-4 py-2 text-sm font-medium text-ink ring-1 ring-line-strong hover:bg-ice"
-        >
-          ออกจากระบบ
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={onEditProfile}
+            className="rounded-lg px-4 py-2 text-sm font-medium text-ink ring-1 ring-line-strong hover:bg-ice"
+          >
+            แก้โปรไฟล์
+          </button>
+          <button
+            onClick={onSignOut}
+            className="rounded-lg px-4 py-2 text-sm font-medium text-ink ring-1 ring-line-strong hover:bg-ice"
+          >
+            ออกจากระบบ
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">

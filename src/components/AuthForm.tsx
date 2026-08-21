@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { signIn, signUp } from "@/lib/supabase";
+import { requestPasswordReset, signIn, signUp } from "@/lib/supabase";
 
-type Mode = "login" | "signup";
+type Mode = "login" | "signup" | "forgot";
 
 export default function AuthForm() {
   const [mode, setMode] = useState<Mode>("login");
@@ -15,6 +15,7 @@ export default function AuthForm() {
   const [busy, setBusy] = useState(false);
 
   const isSignup = mode === "signup";
+  const isForgot = mode === "forgot";
 
   function switchMode(next: Mode) {
     setMode(next);
@@ -37,8 +38,10 @@ export default function AuthForm() {
     if (!email.trim()) found.email = "กรุณากรอกอีเมล";
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) found.email = "รูปแบบอีเมลไม่ถูกต้อง";
 
-    if (!password) found.password = "กรุณากรอกรหัสผ่าน";
-    else if (isSignup && password.length < 6) found.password = "รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร";
+    if (!isForgot) {
+      if (!password) found.password = "กรุณากรอกรหัสผ่าน";
+      else if (isSignup && password.length < 6) found.password = "รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร";
+    }
 
     return found;
   }
@@ -53,7 +56,11 @@ export default function AuthForm() {
 
     setBusy(true);
     try {
-      if (isSignup) {
+      if (isForgot) {
+        await requestPasswordReset(email);
+        setMessage(`ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่ ${email.trim()} แล้ว กรุณาเปิดอีเมลแล้วกดลิงก์เพื่อตั้งรหัสผ่านใหม่`);
+        setMode("login");
+      } else if (isSignup) {
         const { needsEmailConfirm } = await signUp(email.trim(), password, username);
         if (needsEmailConfirm) {
           setMessage(`สมัครสำเร็จแล้ว ระบบส่งอีเมลยืนยันไปที่ ${email.trim()} กรุณาเปิดอีเมลแล้วกดยืนยัน จากนั้นกลับมาเข้าสู่ระบบ`);
@@ -93,7 +100,7 @@ export default function AuthForm() {
             type="button"
             onClick={() => switchMode("login")}
             className={`flex-1 rounded-md px-4 py-2 text-sm font-medium ${
-              !isSignup ? "bg-white text-navy shadow-sm" : "text-ink hover:text-navy"
+              !isSignup && !isForgot ? "bg-white text-navy shadow-sm" : "text-ink hover:text-navy"
             }`}
           >
             เข้าสู่ระบบ
@@ -143,6 +150,7 @@ export default function AuthForm() {
             {err("email")}
           </label>
 
+          {!isForgot && (
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-ink-strong">รหัสผ่าน</span>
             <input
@@ -155,6 +163,13 @@ export default function AuthForm() {
             />
             {err("password")}
           </label>
+          )}
+
+          {isForgot && (
+            <p className="text-sm text-ink">
+              กรอกอีเมลที่ใช้สมัคร ระบบจะส่งลิงก์ไปให้ตั้งรหัสผ่านใหม่
+            </p>
+          )}
 
           {errors.form && (
             <div className="rounded-lg bg-mist p-3">
@@ -167,10 +182,26 @@ export default function AuthForm() {
             disabled={busy}
             className="w-full rounded-lg bg-brand px-5 py-2.5 font-medium text-white hover:bg-brand-deep disabled:bg-steel-light"
           >
-            {busy ? "กำลังดำเนินการ..." : isSignup ? "สมัครสมาชิก" : "เข้าสู่ระบบ"}
+            {busy ? "กำลังดำเนินการ..." : isForgot ? "ส่งลิงก์ตั้งรหัสผ่านใหม่" : isSignup ? "สมัครสมาชิก" : "เข้าสู่ระบบ"}
           </button>
         </form>
       </div>
+
+      {!isSignup && !isForgot && (
+        <p className="mt-4 text-center text-sm">
+          <button type="button" onClick={() => switchMode("forgot")} className="font-medium text-brand hover:underline">
+            ลืมรหัสผ่าน?
+          </button>
+        </p>
+      )}
+
+      {isForgot && (
+        <p className="mt-4 text-center text-sm">
+          <button type="button" onClick={() => switchMode("login")} className="font-medium text-brand hover:underline">
+            กลับไปหน้าเข้าสู่ระบบ
+          </button>
+        </p>
+      )}
 
       <p className="mt-6 text-center text-sm text-steel">
         {isSignup ? "มีบัญชีอยู่แล้ว? " : "ยังไม่มีบัญชี? "}

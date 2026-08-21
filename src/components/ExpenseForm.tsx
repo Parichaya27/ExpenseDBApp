@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { categoriesFor, today } from "@/lib/categories";
 import { validate, hasError, type Errors } from "@/lib/validate";
 import type { Expense, Kind } from "@/lib/types";
@@ -12,25 +12,17 @@ type Props = {
 };
 
 export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
-  const [kind, setKind] = useState<Kind>("expense");
-  const [expenseDate, setExpenseDate] = useState(today());
-  const [category, setCategory] = useState<string>(categoriesFor("expense")[0]);
-  const [amount, setAmount] = useState("");
-  const [note, setNote] = useState("");
+  // ตั้งค่าเริ่มต้นจาก props ตรง ๆ ไม่ใช้ useEffect คอยซิงก์
+  // เวลาสลับรายการที่แก้ไข parent จะเปลี่ยน key ทำให้ฟอร์มสร้างใหม่พร้อมค่าที่ถูก
+  const [kind, setKind] = useState<Kind>(editing?.kind ?? "expense");
+  const [expenseDate, setExpenseDate] = useState(editing?.expense_date ?? today());
+  const [category, setCategory] = useState<string>(
+    editing?.category ?? categoriesFor("expense")[0]
+  );
+  const [amount, setAmount] = useState(editing ? String(editing.amount) : "");
+  const [note, setNote] = useState(editing?.note ?? "");
   const [errors, setErrors] = useState<Errors>({});
   const [touched, setTouched] = useState(false);
-
-  useEffect(() => {
-    if (editing) {
-      setKind(editing.kind);
-      setExpenseDate(editing.expense_date);
-      setCategory(editing.category);
-      setAmount(String(editing.amount));
-      setNote(editing.note);
-      setTouched(false);
-      setErrors({});
-    }
-  }, [editing]);
 
   // สลับรายรับ/รายจ่าย ต้องเปลี่ยนหมวดให้เป็นชุดของประเภทนั้นด้วย
   function changeKind(next: Kind) {
@@ -71,7 +63,7 @@ export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
       touched && errors[key] ? "border-navy bg-mist" : "border-line-strong"
     }`;
 
-  const kindBtn = (target: Kind, label: string) =>
+  const kindBtn = (target: Kind) =>
     `flex-1 rounded-md px-4 py-2 text-sm font-medium ${
       kind === target ? "bg-white text-navy shadow-sm" : "text-ink hover:text-navy"
     }`;
@@ -84,10 +76,10 @@ export default function ExpenseForm({ onSave, editing, onCancelEdit }: Props) {
 
       {/* เลือกว่าจะบันทึกรายจ่ายหรือรายรับ */}
       <div className="mb-4 flex max-w-xs gap-1 rounded-lg bg-mist p-1">
-        <button type="button" onClick={() => changeKind("expense")} className={kindBtn("expense", "รายจ่าย")}>
+        <button type="button" onClick={() => changeKind("expense")} className={kindBtn("expense")}>
           รายจ่าย
         </button>
-        <button type="button" onClick={() => changeKind("income")} className={kindBtn("income", "รายรับ")}>
+        <button type="button" onClick={() => changeKind("income")} className={kindBtn("income")}>
           รายรับ
         </button>
       </div>

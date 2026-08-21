@@ -108,6 +108,64 @@ export async function signOut(): Promise<void> {
   if (error) throw new Error(thaiAuthError(error.message));
 }
 
+// ขอลิงก์ตั้งรหัสผ่านใหม่ ระบบจะส่งอีเมลไปให้
+// ลิงก์ในอีเมลจะพากลับมาที่หน้า /reset-password ของแอป
+export async function requestPasswordReset(email: string): Promise<void> {
+  if (!supabase) throw new Error(NOT_READY);
+
+  const redirectTo =
+    typeof window !== "undefined" ? `${window.location.origin}/reset-password` : undefined;
+
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+  if (error) throw new Error(thaiAuthError(error.message));
+}
+
+// เปลี่ยนรหัสผ่านของผู้ใช้ที่กำลังล็อกอินอยู่
+// ใช้ได้ทั้งตอนแก้โปรไฟล์ และตอนเข้ามาจากลิงก์ตั้งรหัสผ่านใหม่
+export async function updatePassword(newPassword: string): Promise<void> {
+  if (!supabase) throw new Error(NOT_READY);
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw new Error(thaiAuthError(error.message));
+}
+
+// เปลี่ยนชื่อผู้ใช้ที่แสดงในแอป
+// เช็คชื่อซ้ำก่อน ยกเว้นกรณีที่เป็นชื่อเดิมของตัวเอง
+export async function updateUsername(newUsername: string, currentUsername: string): Promise<Profile> {
+  if (!supabase) throw new Error(NOT_READY);
+
+  const name = newUsername.trim();
+  if (name.toLowerCase() !== currentUsername.trim().toLowerCase()) {
+    if (await isUsernameTaken(name)) {
+      throw new Error("ชื่อผู้ใช้นี้มีคนใช้แล้ว กรุณาตั้งชื่ออื่น");
+    }
+  }
+
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error("ยังไม่ได้เข้าสู่ระบบ");
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .update({ username: name })
+    .eq("id", auth.user.id)
+    .select("id, username, email")
+    .single();
+
+  if (error) {
+    if (error.message.toLowerCase().includes("duplicate") || error.code === "23505") {
+      throw new Error("ชื่อผู้ใช้นี้มีคนใช้แล้ว กรุณาตั้งชื่ออื่น");
+    }
+    if (error.message.toLowerCase().includes("check constraint")) {
+      throw new Error("ชื่อผู้ใช้ต้องยาว 3 ถึง 30 ตัวอักษร");
+    }
+    throw new Error(error.message);
+  }
+
+  // อัปเดต metadata ฝั่ง auth ให้ตรงกันไว้ด้วย เผื่อกรณีอ่านจาก auth
+  await supabase.auth.updateUser({ data: { username: name } });
+
+  return data as Profile;
+}
+
 // อ่านโปรไฟล์ของผู้ใช้ที่ล็อกอินอยู่ เอาไปใช้ทักทาย
 export async function fetchProfile(): Promise<Profile | null> {
   if (!supabase) throw new Error(NOT_READY);
