@@ -49,20 +49,42 @@ export default function Home() {
     return () => { alive = false; };
   }, []);
 
-  // บันทึกรายการใหม่ หรือบันทึกการแก้ไขรายการเดิม ลงฐานข้อมูลจริง
+  // บันทึกรายการใหม่ หรือบันทึกการแก้ไขรายการเดิม
+  // แสดงผลบนหน้าจอทันทีก่อน แล้วค่อยส่งไป Supabase เบื้องหลัง
+  // ถ้าส่งไม่สำเร็จ ย้อนหน้าจอกลับสภาพเดิม แล้วบอกเหตุผลเป็นภาษาไทย
   async function save(data: Omit<Expense, "id">, id?: string) {
     setError("");
-    try {
-      if (id) {
+
+    if (id) {
+      // แก้ไขรายการเดิม เก็บข้อมูลก่อนแก้ไว้เผื่อต้องย้อนกลับ
+      const before = expenses.find((e) => e.id === id);
+      setExpenses((prev) => sortExpenses(prev.map((e) => (e.id === id ? { ...data, id } : e))));
+      setEditing(null);
+
+      try {
         const updated = await updateExpense(id, data);
+        // เอาข้อมูลที่ฐานข้อมูลตอบกลับมาทับ ให้ตรงกับของจริง
         setExpenses((prev) => sortExpenses(prev.map((e) => (e.id === id ? updated : e))));
-        setEditing(null);
-      } else {
-        const created = await insertExpense(data);
-        setExpenses((prev) => sortExpenses([created, ...prev]));
+      } catch (err) {
+        if (before) {
+          setExpenses((prev) => sortExpenses(prev.map((e) => (e.id === id ? before : e))));
+        }
+        setError(`บันทึกการแก้ไขไม่สำเร็จ ย้อนกลับเป็นข้อมูลเดิมแล้ว เหตุผล: ${reason(err)}`);
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "บันทึกข้อมูลไม่สำเร็จ");
+      return;
+    }
+
+    // รายการใหม่ ใส่ id ชั่วคราวไว้ก่อน เพื่อแสดงบนหน้าจอได้ทันที
+    // แล้วสลับเป็น id จริงจากฐานข้อมูลเมื่อบันทึกสำเร็จ
+    const tempId = `temp-${crypto.randomUUID()}`;
+    setExpenses((prev) => sortExpenses([{ ...data, id: tempId }, ...prev]));
+
+    try {
+      const created = await insertExpense(data);
+      setExpenses((prev) => sortExpenses(prev.map((e) => (e.id === tempId ? created : e))));
+    } catch (err) {
+      setExpenses((prev) => prev.filter((e) => e.id !== tempId));
+      setError(`บันทึกรายจ่ายไม่สำเร็จ นำรายการออกจากหน้าจอแล้ว เหตุผล: ${reason(err)}`);
     }
   }
 
@@ -173,6 +195,13 @@ export default function Home() {
       </div>
     </main>
   );
+}
+
+// ดึงเหตุผลที่บันทึกไม่สำเร็จออกมาเป็นข้อความ
+// ตัดคำว่า Error: ที่บางไลบรารีติดมาหน้าข้อความออก ให้อ่านง่ายขึ้น
+function reason(err: unknown): string {
+  const msg = err instanceof Error ? err.message.replace(/^Error:\s*/, "") : "";
+  return msg || "ไม่ทราบสาเหตุ";
 }
 
 // เรียงตามวันที่จากใหม่ไปเก่า ให้ลำดับบนหน้าเว็บตรงกับที่อ่านมาจากฐานข้อมูล
